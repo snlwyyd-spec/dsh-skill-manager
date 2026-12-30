@@ -1,7 +1,7 @@
 import { promises as fs } from 'node:fs'
 import { extname, isAbsolute, relative, resolve, win32 } from 'node:path'
 
-import { ROUTE_PREFIX } from '../shared/types.js'
+import { ROUTE_PREFIX, SKILLHUB_BASE } from '../shared/types.js'
 
 export const MAX_ICON_BYTES = 256 * 1024
 export const MAX_INLINE_ICON_BYTES = 32 * 1024
@@ -114,7 +114,7 @@ export function normalizeCatalogIcon(value: unknown): string | undefined {
     return parseDataIcon(text, MAX_INLINE_ICON_BYTES) ? text : undefined
   }
   try {
-    const url = new URL(text, 'https://clawhub.ai')
+    const url = new URL(text, SKILLHUB_BASE)
     return url.protocol === 'https:' ? url.href : undefined
   } catch {
     return undefined

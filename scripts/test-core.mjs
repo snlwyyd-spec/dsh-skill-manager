@@ -11,15 +11,15 @@ import {
   normalizeSkillName,
   parseSkillDoc,
 } from '../dist/host/frontmatter.js'
-import { createSkill, deleteSkill, detailOf, hashFiles, importPackage, isInsideDirectory, normalizeArchivePath, resetSkillIcon, setSkillIcon, stateOf, unpackPayload } from '../dist/host/ops.js'
+import { catalogUpdates, createSkill, deleteSkill, detailOf, hashFiles, importPackage, isInsideDirectory, normalizeArchivePath, resetSkillIcon, setSkillIcon, stateOf, unpackPayload } from '../dist/host/ops.js'
 import { iconFileAt, normalizeCatalogIcon } from '../dist/host/icon.js'
 import { createProvider, invalidateKnownNames, PROVIDER_NAME } from '../dist/host/provider.js'
-import { searchReferenceOf } from '../dist/host/clawhub.js'
+import { catalogItemOf } from '../dist/host/skillhub.js'
 import { assignSkillGroup, createGroup, deleteGroup, moveGroup, renameGroup } from '../dist/host/groups.js'
 import { uninstallFromCatalog } from '../dist/host/installs.js'
 import { registerRoutes } from '../dist/host/routes.js'
 import { registerCreateTool } from '../dist/host/tool.js'
-import { skillCenterDomain, SkillStore } from '../dist/host/store.js'
+import { SkillStore } from '../dist/host/store.js'
 import { apply as applyPlugin, name as PLUGIN_NAME } from '../dist/index.js'
 import {
   CREATE_TOOL_NAME,
@@ -159,145 +159,91 @@ await test('provider fails closed over every known name when storage is unreadab
   assert.ok(names.includes('skill-manager-creator'))
 })
 
-await test('apply registers provider effects before storage can yield or dispose the context', async () => {
-  let active = true
+await test('apply registers the provider immediately without relying on host storage domains', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'dsc-apply-'))
+  const previous = process.env.DSH_HOME
+  process.env.DSH_HOME = home
   let provider
   let registrations = 0
-  let resolveOpen
-  let closeCalls = 0
-  const open = new Promise(resolve => {
-    resolveOpen = resolve
-  })
-  const rows = new Map()
-  const table = {
-    get: key => rows.get(key),
-    entries: () => rows.entries(),
-    put: async (key, value) => {
-      rows.set(key, value)
-    },
-    delete: async key => rows.delete(key),
-  }
-  const domain = {
-    table: () => table,
-    close: async () => {
-      closeCalls += 1
-    },
-  }
   const noopDispose = () => {}
-  const services = new Map([
-    ['storageDomain', { open: () => open }],
-    ['tools', { register: () => noopDispose }],
-    ['webServer', { register: () => noopDispose }],
-    ['agents', { list: () => [] }],
-  ])
   const ctx = {
     skills: {
       registerProvider(create) {
-        if (!active) {
-          throw Object.assign(new Error('cannot create effect on inactive context'), { code: 'INACTIVE_EFFECT' })
-        }
         provider = create({ signal: new AbortController().signal, invalidate: () => {} })
         registrations += 1
         return noopDispose
       },
       snapshot: async () => ({ skills: [], complete: true }),
     },
-    get: name => services.get(name),
+    get: name => {
+      if (name === 'tools' || name === 'webServer') return { register: () => noopDispose }
+      if (name === 'agents') return { list: () => [] }
+      return undefined
+    },
     on: () => noopDispose,
     emit: () => {},
-    effect(fn) {
-      if (!active) {
-        throw Object.assign(new Error('cannot create effect on inactive context'), { code: 'INACTIVE_EFFECT' })
-      }
-      return fn()
-    },
   }
 
-  const dispose = applyPlugin(ctx)
-  assert.equal(typeof dispose, 'function')
-  assert.equal(registrations, 1)
-  assert.ok(provider)
-
-  active = false
-  resolveOpen(domain)
-  await Promise.resolve()
-  await Promise.resolve()
-  assert.ok((await provider.list({})).some(item => item.name === 'skill-manager-creator'))
-
-  dispose()
-  await new Promise(resolve => setTimeout(resolve, 0))
-  assert.equal(closeCalls, 1)
-})
-
-await test('store refuses writes when storage is missing', async () => {
-  const store = new SkillStore({})
-  await store.ready()
-  assert.equal(store.writable, false)
-  assert.equal(store.failClosed, true)
-  await assert.rejects(store.setEnabled('demo', false), error => error.code === 'policy_unavailable')
-})
-
-await test('store persists a sorted disabled policy', async () => {
-  const tables = { policy: new Map(), catalog_installs: new Map(), icon_overrides: new Map(), groups: new Map() }
-  const table = name => ({
-    get: key => tables[name].get(key),
-    entries: () => tables[name].entries(),
-    put: async (key, value) => {
-      tables[name].set(key, value)
-    },
-    delete: async key => tables[name].delete(key),
-  })
-  const ctx = { get: name => (name === 'storageDomain' ? { open: async () => ({ table }) } : undefined) }
-  const store = new SkillStore(ctx)
-  await store.ready()
-  assert.equal(store.writable, true)
-  await store.setEnabled('b-skill', false)
-  await store.setEnabled('a-skill', false)
-  assert.deepEqual(store.policy().disabled, ['a-skill', 'b-skill'])
-  await store.setEnabled('a-skill', true)
-  assert.deepEqual(store.disabledSet(), new Set(['b-skill']))
-})
-
-await test('store retries transient already-open errors after a hot reload', async () => {
-  const rows = new Map()
-  const table = {
-    get: key => rows.get(key),
-    entries: () => rows.entries(),
-    put: async (key, value) => { rows.set(key, value) },
-    delete: async key => { rows.delete(key) },
+  try {
+    const dispose = applyPlugin(ctx)
+    assert.equal(typeof dispose, 'function')
+    assert.equal(registrations, 1)
+    assert.ok(provider)
+    assert.ok((await provider.list({})).some(item => item.name === 'skill-manager-creator'))
+    dispose()
+  } finally {
+    process.env.DSH_HOME = previous
+    rmSync(home, { recursive: true, force: true })
   }
-  let calls = 0
-  const ctx = {
-    get: name => (name === 'storageDomain'
-      ? {
-          open: async () => {
-            calls += 1
-            if (calls < 3) throw new Error("domain 'dsh_skill_manager' is already open")
-            return { table: () => table, close: async () => {} }
-          },
-        }
-      : undefined),
+})
+
+await test('store persists state in its own JSON file across instances', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'dsc-store-'))
+  const previous = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    const store = new SkillStore({})
+    await store.ready()
+    assert.equal(store.writable, true)
+    await store.setEnabled('b-skill', false)
+    await store.setEnabled('a-skill', false)
+    assert.deepEqual(store.policy().disabled, ['a-skill', 'b-skill'])
+    await store.setEnabled('a-skill', true)
+    assert.deepEqual(store.disabledSet(), new Set(['b-skill']))
+    const raw = JSON.parse(readFileSync(join(home, 'skill-manager', 'state.json'), 'utf8'))
+    assert.deepEqual(raw.policy.disabled, ['b-skill'])
+    const fresh = new SkillStore({})
+    await fresh.ready()
+    assert.equal(fresh.failClosed, false)
+    assert.deepEqual(fresh.disabledSet(), new Set(['b-skill']))
+    assert.deepEqual(fresh.groupsState(), { groups: [], assignments: {} })
+  } finally {
+    process.env.DSH_HOME = previous
+    rmSync(home, { recursive: true, force: true })
   }
-  const store = new SkillStore(ctx)
-  await store.ready()
-  assert.equal(calls, 3)
-  assert.equal(store.writable, true)
-  assert.equal(store.failClosed, false)
-  assert.equal(store.warning, null)
-  assert.deepEqual(store.groupsState(), { groups: [], assignments: {} })
+})
+
+await test('store fails closed when its state file is unreadable', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'dsc-store-corrupt-'))
+  const previous = process.env.DSH_HOME
+  process.env.DSH_HOME = home
+  try {
+    mkdirSync(join(home, 'skill-manager'), { recursive: true })
+    writeFileSync(join(home, 'skill-manager', 'state.json'), '{not json')
+    const store = new SkillStore({})
+    await store.ready()
+    assert.equal(store.writable, false)
+    assert.equal(store.failClosed, true)
+    assert.match(store.warning ?? '', /技能策略读取失败：/)
+    await assert.rejects(store.setEnabled('demo', false), error => error.code === 'policy_unavailable')
+  } finally {
+    process.env.DSH_HOME = previous
+    rmSync(home, { recursive: true, force: true })
+  }
 })
 
 function memoryDeps(options = {}) {
-  const tables = { policy: new Map(), catalog_installs: new Map(), icon_overrides: new Map(), groups: new Map() }
-  const table = name => ({
-    get: key => tables[name].get(key),
-    entries: () => tables[name].entries(),
-    put: async (key, value) => {
-      tables[name].set(key, value)
-    },
-    delete: async key => tables[name].delete(key),
-  })
-  const ctx = { get: name => (name === 'storageDomain' ? { open: async () => ({ table }) } : undefined) }
+  const ctx = {}
   const store = new SkillStore(ctx)
   const deps = { ctx, store, latestCatalogVersion: options.latestCatalogVersion ?? (async () => undefined) }
   return { ctx, store, deps }
@@ -370,7 +316,7 @@ await test('iconFileAt reads bundle icons and refuses paths outside the skill', 
 
 await test('normalizeCatalogIcon accepts https and image data, rejects other schemes', () => {
   assert.equal(normalizeCatalogIcon('https://example.com/icon.png'), 'https://example.com/icon.png')
-  assert.equal(normalizeCatalogIcon('/icon.png'), 'https://clawhub.ai/icon.png')
+  assert.equal(normalizeCatalogIcon('/icon.png'), 'https://api.skillhub.cn/icon.png')
   assert.equal(normalizeCatalogIcon('http://example.com/icon.png'), undefined)
   assert.equal(normalizeCatalogIcon('javascript:alert(1)'), undefined)
   assert.match(
@@ -456,6 +402,8 @@ await test('state and detail match provider fail-closed behavior when storage is
   process.env.DSH_HOME = home
   process.env.DSH_AGENTS_HOME = agents
   try {
+    mkdirSync(join(home, 'skill-manager'), { recursive: true })
+    writeFileSync(join(home, 'skill-manager', 'state.json'), '{not json')
     const dir = join(home, 'skills', 'fail-closed-demo')
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'SKILL.md'), '---\nname: fail-closed-demo\ndescription: demo\n---\nbody')
@@ -481,7 +429,7 @@ await test('state and detail match provider fail-closed behavior when storage is
   }
 })
 
-await test('state computes market update and local-modification flags instead of hard-coding false', async () => {
+await test('state keeps market updates off the fast list path and hydrates them separately', async () => {
   const home = mkdtempSync(join(tmpdir(), 'dsc-catalog-'))
   const agents = mkdtempSync(join(tmpdir(), 'dsc-catalog-agents-'))
   const previousDsh = process.env.DSH_HOME
@@ -490,7 +438,13 @@ await test('state computes market update and local-modification flags instead of
   process.env.DSH_AGENTS_HOME = agents
   try {
     let latest = '1.0.0'
-    const { deps, store } = memoryDeps({ latestCatalogVersion: async () => latest })
+    let lookups = 0
+    const { deps, store } = memoryDeps({
+      latestCatalogVersion: async () => {
+        lookups += 1
+        return latest
+      },
+    })
     await createSkill(deps, { name: 'catalog-demo', description: 'demo', body: '# body' })
     const dir = join(home, 'skills', 'catalog-demo')
     const docPath = join(dir, 'SKILL.md')
@@ -505,13 +459,17 @@ await test('state computes market update and local-modification flags instead of
     let view = state.skills.find(skill => skill.name === 'catalog-demo')
     assert.equal(view.catalog.updateAvailable, false)
     assert.equal(view.catalog.localModified, false)
+    assert.equal(lookups, 0)
+    assert.deepEqual(await catalogUpdates(deps), { 'catalog-demo': false })
+    assert.equal(lookups, 1)
 
     writeFileSync(docPath, readFileSync(docPath, 'utf8') + '\nextra\n')
     latest = '2.0.0'
     state = await stateOf(deps)
     view = state.skills.find(skill => skill.name === 'catalog-demo')
     assert.equal(view.catalog.localModified, true)
-    assert.equal(view.catalog.updateAvailable, true)
+    assert.equal(view.catalog.updateAvailable, false)
+    assert.deepEqual(await catalogUpdates(deps), { 'catalog-demo': true })
     const detail = await detailOf(deps, 'catalog-demo')
     assert.equal(detail.skill.catalog.localModified, true)
     assert.equal(detail.skill.catalog.updateAvailable, true)
@@ -616,12 +574,33 @@ await test('POST /api/create accepts supporting files like the create tool', asy
   }
 })
 
-await test('ClawHub search reference parser handles absolute and relative canonical URLs', () => {
-  assert.deepEqual(searchReferenceOf({ install: { reference: 'awspace/pdf' } }), { owner: 'awspace', slug: 'pdf' })
-  assert.deepEqual(searchReferenceOf({ canonicalUrl: '/awspace/skills/pdf' }), { owner: 'awspace', slug: 'pdf' })
-  assert.deepEqual(searchReferenceOf({ canonicalUrl: 'https://clawhub.ai/awspace/skills/pdf' }), { owner: 'awspace', slug: 'pdf' })
-  assert.deepEqual(searchReferenceOf({ owner: { handle: 'thcjp' }, slug: 'pdf' }), { owner: 'thcjp', slug: 'pdf' })
-  assert.equal(searchReferenceOf({ canonicalUrl: 'https://example.com/no-match' }), undefined)
+await test('SkillHub list records map to market items', () => {
+  const item = catalogItemOf({
+    slug: 'pdf',
+    ownerName: 'awspace',
+    name: 'Pdf',
+    description: 'English description',
+    description_zh: '中文描述',
+    version: '1.0.0',
+    downloads: 123,
+    iconUrl: 'https://example.com/icon.png',
+    subCategories: [{ key: 'doc', name: '文档' }],
+  })
+  assert.ok(item)
+  assert.equal(item.key, 'awspace/pdf')
+  assert.equal(item.owner, 'awspace')
+  assert.equal(item.slug, 'pdf')
+  assert.equal(item.title, 'Pdf')
+  assert.equal(item.summary, '中文描述')
+  assert.equal(item.version, '1.0.0')
+  assert.equal(item.downloads, 123)
+  assert.equal(item.icon, 'https://example.com/icon.png')
+  assert.deepEqual(item.topics, ['文档'])
+  assert.equal(catalogItemOf({ slug: '../evil', ownerName: 'x', name: 'bad' }), null)
+  const fallback = catalogItemOf({ slug: 'demo', namespace: { handle: 'team' }, name: 'Demo', description: 'Only English', version: '1', downloads: 5 })
+  assert.ok(fallback)
+  assert.equal(fallback.key, 'team/demo')
+  assert.equal(fallback.summary, 'Only English')
 })
 
 await test('groups support CRUD, ordering, assignment and ungrouping on delete', async () => {
@@ -675,11 +654,6 @@ await test('groups support CRUD, ordering, assignment and ungrouping on delete',
     assert.equal('other-demo' in state.assignments, false)
     assert.equal(state.assignments['group-demo'] ?? null, null)
 
-    const readonly = new SkillStore({})
-    await assert.rejects(
-      createGroup({ ctx: {}, store: readonly }, { name: '不可写' }),
-      error => error.code === 'policy_unavailable',
-    )
     await assert.rejects(assignSkillGroup(deps, { name: '../bad', groupId: null }), error => error.code === 'invalid_name')
     await assert.rejects(assignSkillGroup(deps, { name: 'other-demo', groupId: 'missing' }), error => error.code === 'not_found')
     await assert.rejects(moveGroup(deps, { id: devId, direction: 'left' }), error => error.code === 'invalid_direction')
@@ -745,12 +719,10 @@ await test('plugin identifiers and client features stay consistent', () => {
   assert.equal(PANEL_ID, 'dsh-skill-manager')
   assert.equal(CREATOR_SKILL_NAME, 'skill-manager-creator')
   assert.equal(CREATE_TOOL_NAME, 'skill_manager_create')
-  assert.equal(skillCenterDomain.name, 'dsh_skill_manager')
-  assert.equal(skillCenterDomain.version, 1)
 
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(pkg.name, '@snlwyyd-spec/dsh-skill-manager')
-  assert.equal(pkg.version, '0.1.0')
+  assert.equal(pkg.version, '0.2.0')
 
   const client = readFileSync(new URL('../dist/client.js', import.meta.url), 'utf8')
   assert.match(client, /id:\s*"@snlwyyd-spec\/dsh-skill-manager"/)
@@ -760,11 +732,14 @@ await test('plugin identifiers and client features stay consistent', () => {
   assert.ok(client.includes('dsh-skill-manager:grouping'))
   assert.ok(client.includes('/api/groups/create'))
   assert.ok(client.includes('/api/groups/assign'))
+  assert.ok(client.includes('/api/catalog/updates'))
   const clientSource = readFileSync(new URL('../src/client/index.tsx', import.meta.url), 'utf8')
   assert.ok(clientSource.includes('卡片视图'))
   assert.ok(clientSource.includes('按分组'))
   assert.ok(clientSource.includes('function SkillCard'))
   assert.ok(clientSource.includes('function GroupMenu'))
+  assert.ok(clientSource.includes('cachedState'))
+  assert.ok(clientSource.includes('搜索 SkillHub 技能'))
 
   const creatorDoc = readFileSync(
     new URL('../skills/skill-manager-creator/SKILL.md', import.meta.url),

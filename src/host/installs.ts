@@ -2,7 +2,7 @@ import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 
 import { buildSkillDocument, normalizeSkillName, parseSkillDoc } from './frontmatter.js'
-import { downloadArchive, fetchDetail } from './clawhub.js'
+import { downloadArchive, fetchDetail } from './skillhub.js'
 import { dshSkillsRoot, fail, hashFiles, isInsideDirectory, isModified, localIndex, unpackPayload, writeSkillFiles } from './ops.js'
 import type { OpsDeps } from './ops.js'
 import type { CatalogInstall } from './store.js'
@@ -26,7 +26,7 @@ export async function installFromCatalog(deps: OpsDeps, input: InstallInput): Pr
   if (!deps.store.writable) throw fail('policy_unavailable', '技能存储不可写')
   const key = `${input.owner}/${input.slug}`
   const detail = await fetchDetail({ owner: input.owner, slug: input.slug })
-  const archive = await downloadArchive({ owner: input.owner, slug: input.slug })
+  const archive = await downloadArchive({ owner: input.owner, slug: input.slug, version: detail.version })
   const unpacked = unpackPayload({ kind: 'zip', zip: archive })
   const document = unpacked.files.get('SKILL.md')
   if (!document) throw fail('archive_invalid', '技能包缺少 SKILL.md')

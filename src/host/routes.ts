@@ -1,12 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { promises as fs } from 'node:fs'
 
-import { listPopular, search, fetchDetail } from './clawhub.js'
+import { listPopular, search, fetchDetail } from './skillhub.js'
 import { isSkillName } from './frontmatter.js'
 import { parseDataIcon } from './icon.js'
 import { installFromCatalog, installView, uninstallFromCatalog } from './installs.js'
 import { assignSkillGroup, createGroup, deleteGroup, moveGroup, renameGroup } from './groups.js'
 import {
+  catalogUpdates,
   createSkill,
   deleteSkill,
   detailOf,
@@ -192,6 +193,10 @@ export function registerRoutes(ctx: unknown, deps: OpsDeps, version: string): ()
         const detail = await fetchDetail({ owner, slug })
         const installed = await installView(deps, `${owner}/${slug}`)
         json(res, 200, { ok: true, value: { item: detail.item, body: detail.body, files: detail.files, installed } })
+        return
+      }
+      if (method === 'GET' && path === `${ROUTE_PREFIX}/api/catalog/updates`) {
+        json(res, 200, { ok: true, value: { updates: await catalogUpdates(deps) } })
         return
       }
       if (method === 'POST') {

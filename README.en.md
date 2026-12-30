@@ -1,6 +1,6 @@
 # DSH Skill Manager
 
-A skill management plugin for DeepSeek Harness: view, enable/disable, organize, create and import skills, and discover or install skills from the ClawHub market.
+A skill management plugin for DeepSeek Harness: view, enable/disable, organize, create and import skills, and discover or install skills from the SkillHub market.
 
 - Project / GitHub repository: `dsh-skill-manager`
 - npm package: `@snlwyyd-spec/dsh-skill-manager`
@@ -16,7 +16,7 @@ A skill management plugin for DeepSeek Harness: view, enable/disable, organize, 
 - **Icons**: upload an image, choose a built-in glyph or reset; precedence is manual override → skill file → market record → inferred category glyph.
 - **Create skill**: a one-line description opens a new session with the bundled `skill-manager-creator`, which calls the `skill_manager_create` tool to write under `$DSH_HOME/skills`; optional text files under `references/` and `scripts/` are supported.
 - **Import**: `.zip`, a folder or a single `SKILL.md`; validates paths, file count, unpacked size and depth; asks before overwriting a name.
-- **Market**: ClawHub download chart, search, `SKILL.md` body preview, install, update and uninstall.
+- **Market**: SkillHub download chart, search, `SKILL.md` body preview, install, update and uninstall.
 - **Locale**: follows the DSH language setting immediately.
 
 ## Views and groups
@@ -25,7 +25,7 @@ A skill management plugin for DeepSeek Harness: view, enable/disable, organize, 
 - **Grouping mode**: the toolbar switches between "By source" (DSH / Shared / Provided by plugins) and "By group"; By source is the default and the choice is stored in `localStorage`.
 - **Management**: "New group" creates a group (trimmed 1–40 characters; duplicates and the reserved name "Ungrouped" rejected). The group header `···` menu renames, moves up/down or deletes, and the row/card menu plus the detail page offer "Move to group".
 - **Behaviour**: deleting a group returns its skills to Ungrouped without deleting them; deleting or uninstalling a skill clears its assignment; groups keep manual order; in group mode, empty groups show a placeholder when no search is active, and searching hides groups without matches.
-- **Storage**: custom groups and assignments live in the host storage domain (`DSH_HOME/storages`) and do not sync across machines. View and grouping preferences stay local to the browser.
+- **Storage**: plugin state (policy, market install records, icon overrides and custom groups) lives in `$DSH_HOME/skill-manager/state.json` and does not sync across machines. View and grouping preferences stay local to the browser.
 
 ## Install
 
@@ -65,7 +65,7 @@ The sidebar then shows **Skills** (Chinese UI: 技能) with **Installed** and **
 - Routes are mounted only on the host web server with no extra port; writes are same-origin checked (`application/json`, `Sec-Fetch-Site`, `Origin`).
 - The host rebuilds every path; the client only sends skill names and group ids. Skill scripts are never executed by the panel.
 - Imports enforce relative paths, depth ≤ 8, file count ≤ 500 and unpacked size ≤ 64 MiB; overwriting symlinked targets is refused.
-- ClawHub market content is third-party prompt material: the body is shown before install and nothing is installed automatically.
+- SkillHub market content is third-party prompt material: the body is shown before install and nothing is installed automatically.
 - Unavailable policy/icon/group storage is treated as read-only; policy state is fail-closed.
 
 ## Development

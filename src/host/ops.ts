@@ -39,7 +39,7 @@ export interface OpsDeps {
   store: SkillStore
   onChanged?: () => void
   syncAgents?: () => void
-  /** Optional latest-version lookup (used by tests); defaults to ClawHub. */
+  /** Optional latest-version lookup (used by tests); defaults to SkillHub. */
   latestCatalogVersion?: (key: string) => Promise<string | undefined>
 }
 
@@ -127,18 +127,17 @@ export async function localIndex(): Promise<LocalIndex> {
 }
 
 async function catalogOf(
-  deps: OpsDeps,
   dir: string,
   record: CatalogInstall | undefined,
 ): Promise<CatalogState | undefined> {
   if (!record) return undefined
   const localModified = await isModified(dir, record)
-  const latestVersion = await peekCatalogVersion(deps, record.key)
   return {
     key: record.key,
     name: record.name,
     version: record.version,
-    updateAvailable: latestVersion !== undefined && latestVersion !== record.version,
+    // Update checks hit the network, so they are hydrated separately from the list endpoint.
+    updateAvailable: false,
     localModified,
     present: await exists(dir),
   }
@@ -258,7 +257,7 @@ export async function stateOf(deps: OpsDeps): Promise<StatePayload> {
   for (const group of index.groups) {
     const view = applyIcon(deps.store, toView(group, disabled))
     const record = deps.store.installs().find(item => item.name === group.name)
-    const catalog = await catalogOf(deps, group.winner.dir, record)
+    const catalog = await catalogOf(group.winner.dir, record)
     skills.push(catalog ? { ...view, catalog } : view)
   }
   for (const plugin of await pluginSkills(deps.ctx, localNames)) {
@@ -335,7 +334,11 @@ export async function detailOf(deps: OpsDeps, name: string): Promise<SkillDetail
   const disabled = deps.store.failClosed ? new Set([name]) : deps.store.disabledSet()
   const view = applyIcon(deps.store, toView(group, disabled))
   const record = deps.store.installs().find(item => item.name === name)
-  const catalog = await catalogOf(deps, group.winner.dir, record)
+  const catalog = await catalogOf(group.winner.dir, record)
+  if (catalog && record) {
+    const latestVersion = await peekCatalogVersion(deps, record.key)
+    catalog.updateAvailable = latestVersion !== undefined && latestVersion !== record.version
+  }
   return {
     skill: catalog ? { ...view, catalog } : view,
     document,
@@ -349,12 +352,23 @@ async function peekCatalogVersion(deps: OpsDeps, key: string): Promise<string | 
   const [owner, slug] = key.split('/')
   if (!owner || !slug) return undefined
   try {
-    const { fetchDetail } = await import('./clawhub.js')
+    const { fetchDetail } = await import('./skillhub.js')
     const detail = await fetchDetail({ owner, slug })
     return detail.version
   } catch {
     return undefined
   }
+}
+
+/** Background update check for market-installed skills (never blocks the list endpoint). */
+export async function catalogUpdates(deps: OpsDeps): Promise<Record<string, boolean>> {
+  await deps.store.ready()
+  const updates: Record<string, boolean> = {}
+  await Promise.all(deps.store.installs().map(async record => {
+    const latestVersion = await peekCatalogVersion(deps, record.key)
+    updates[record.name] = latestVersion !== undefined && latestVersion !== record.version
+  }))
+  return updates
 }
 
 export async function isModified(dir: string, record: CatalogInstall): Promise<boolean> {

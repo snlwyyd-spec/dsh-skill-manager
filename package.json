@@ -1,7 +1,7 @@
 {
   "name": "@snlwyyd-spec/dsh-skill-manager",
-  "version": "0.1.0",
-  "description": "Skill manager for DeepSeek Harness: list and card views, custom groups, enable/disable, import, and ClawHub market.",
+  "version": "0.2.0",
+  "description": "Skill manager for DeepSeek Harness: list and card views, custom groups, enable/disable, import, and SkillHub market.",
   "icon": "assets/plugin-icon.svg",
   "author": "snlwyyd-spec",
   "keywords": [
@@ -10,7 +10,7 @@
     "dsh-plugin",
     "skill-manager",
     "skills",
-    "clawhub"
+    "skillhub"
   ],
   "license": "MIT",
   "repository": {
@@ -73,7 +73,6 @@
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.2.1",
     "@deepseek-ai/dsh-skill": "^0.3.0-rc.5 || ^0.4.0-rc.1",
-    "@deepseek-ai/dsh-storage-domain": "^0.3.0-rc.5 || ^0.4.0-rc.1",
     "react": "^18.2.0 || ^19.3.1",
     "react-dom": "^18.2.0 || ^19.3.1"
   },
@@ -88,7 +87,6 @@
     "@deepseek-ai/cordis": "4.3.0",
     "@deepseek-ai/dsh-client-ui-primitives": "0.4.0-rc.1",
     "@deepseek-ai/dsh-skill": "0.4.0-rc.1",
-    "@deepseek-ai/dsh-storage-domain": "0.4.0-rc.1",
     "@types/node": "^22.10.0",
     "@types/react": "~19.3.4",
     "@types/react-dom": "~19.3.0",

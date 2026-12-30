@@ -9,7 +9,7 @@ export const CREATE_TOOL_NAME = 'skill_manager_create'
 export const DISABLED_OVERLAY_RANK = 298
 export const CREATOR_SKILL_RANK = 350
 
-export const CLAWHUB_BASE = 'https://clawhub.ai'
+export const SKILLHUB_BASE = 'https://api.skillhub.cn'
 export const CATALOG_TIMEOUT_MS = 10_000
 export const MAX_JSON_BYTES = 1 << 20
 export const MAX_ZIP_BYTES = 32 << 20

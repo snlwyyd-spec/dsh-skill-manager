@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "技能管理",
-    "description": "DeepSeek Harness 的技能管理插件：以列表或卡片方式查看、启停、创建和导入本地与公共技能，支持自定义分组，并可从 ClawHub 市场安装和更新技能。"
+    "description": "DeepSeek Harness 的技能管理插件：以列表或卡片方式查看、启停、创建和导入本地与公共技能，支持自定义分组，并可从 SkillHub 市场安装和更新技能。"
   }
 }

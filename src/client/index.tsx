@@ -33,6 +33,7 @@ const MAX_UPLOAD_FILES = 500
 const MAX_UPLOAD_BYTES = 64 << 20
 const VIEW_STORAGE_KEY = 'dsh-skill-manager:view'
 const GROUPING_STORAGE_KEY = 'dsh-skill-manager:grouping'
+let cachedState: StatePayload | null = null
 
 function readChoice<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
   try {
@@ -145,7 +146,7 @@ const HOST_ERROR_PATTERNS: Array<[RegExp, string]> = [
   [/^压缩包包含非法路径：(.+)$/u, 'Archive contains an unsafe path: $1'],
   [/^单文件过大：(.+)$/u, 'File too large: $1'],
   [/^文件数量超出限制（(\d+)）$/u, 'Too many files (limit $1)'],
-  [/^ClawHub 返回 (\d+)$/u, 'ClawHub returned $1'],
+  [/^SkillHub 返回 (\d+)$/u, 'SkillHub returned $1'],
   [
     /^该市场条目已安装为 (.+)，与当前名称 (.+) 不一致$/u,
     'This market item is already installed as $1, which differs from $2',
@@ -353,8 +354,8 @@ type Route =
 function Panel({ onCreate }: { onCreate: (description: string) => void }): JSX.Element {
   useLocaleRevision()
   const [tab, setTab] = useState<Tab>('installed')
-  const [state, setState] = useState<StatePayload | null>(null)
-  const [loading, setLoading] = useState(true)
+  const [state, setState] = useState<StatePayload | null>(cachedState)
+  const [loading, setLoading] = useState(cachedState === null)
   const [refreshing, setRefreshing] = useState(false)
   const [banner, setBanner] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -370,13 +371,41 @@ function Panel({ onCreate }: { onCreate: (description: string) => void }): JSX.E
   const [groupingMode, setGroupingMode] = useState<GroupingMode>(() =>
     readChoice(GROUPING_STORAGE_KEY, ['source', 'group'] as const, 'source'),
   )
+  const updateSeq = useRef(0)
+
+  useEffect(() => {
+    cachedState = state
+  }, [state])
+
+  const refreshUpdates = (snapshot: StatePayload): void => {
+    if (!snapshot.skills.some(skill => skill.catalog)) return
+    const seq = ++updateSeq.current
+    void api<{ updates: Record<string, boolean> }>('/api/catalog/updates')
+      .then(result => {
+        if (seq !== updateSeq.current) return
+        setState(current => {
+          if (!current) return current
+          return {
+            ...current,
+            skills: current.skills.map(skill =>
+              skill.catalog && result.updates[skill.name] !== undefined
+                ? { ...skill, catalog: { ...skill.catalog, updateAvailable: result.updates[skill.name] === true } }
+                : skill,
+            ),
+          }
+        })
+      })
+      .catch(() => undefined)
+  }
 
   const refresh = async (quiet = false): Promise<void> => {
     if (!quiet) setRefreshing(true)
     try {
       const next = await api<StatePayload>('/api/state')
+      cachedState = next
       setState(next)
       setBanner(null)
+      refreshUpdates(next)
     } catch (error) {
       setBanner(localizedErrorText(error))
     } finally {
@@ -1557,7 +1586,7 @@ function DiscoverTab(props: {
 
   return (
     <div className="dsc-pane">
-      <SearchBox value={query} onChange={setQuery} placeholder={tr('搜索技能')} />
+        <SearchBox value={query} onChange={setQuery} placeholder={tr('搜索 SkillHub 技能')} />
 
       {error ? (
         <div className="dsc-banner is-error">
