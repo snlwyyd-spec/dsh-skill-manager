@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DSH Skill Manager",
+    "description": "Skill manager for DeepSeek Harness: list and card views, custom skill groups, enable/disable without editing SKILL.md, create and import skills, and install or update skills from ClawHub."
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "name": "@snlwyyd-spec/dsh-skill-manager",
+  "version": "0.1.0",
+  "description": "Skill manager for DeepSeek Harness: list and card views, custom groups, enable/disable, import, and ClawHub market.",
+  "icon": "assets/plugin-icon.svg",
+  "author": "snlwyyd-spec",
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "skill-manager",
+    "skills",
+    "clawhub"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/snlwyyd-spec/dsh-skill-manager.git"
+  },
+  "homepage": "https://github.com/snlwyyd-spec/dsh-skill-manager#readme",
+  "bugs": {
+    "url": "https://github.com/snlwyyd-spec/dsh-skill-manager/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org"
+  },
+  "engines": {
+    "node": "^22.19.0 || >=24.0.0",
+    "dsh": "^0.3.0-rc.5 || ^0.4.0-rc.1"
+  },
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./client": {
+      "default": "./dist/client.js"
+    },
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "skills",
+    "locale",
+    "assets/plugin-icon.svg",
+    "cordis.patch.yml",
+    "README.md",
+    "README.en.md",
+    "THIRD-PARTY-NOTICES.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": []
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json && node scripts/build-client.mjs",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.client.json",
+    "test": "node scripts/test-core.mjs",
+    "check": "npm run typecheck && npm run build && npm test",
+    "link:web": "npm run build && dsh plugin --profile web add link:."
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.2.1",
+    "@deepseek-ai/dsh-skill": "^0.3.0-rc.5 || ^0.4.0-rc.1",
+    "@deepseek-ai/dsh-storage-domain": "^0.3.0-rc.5 || ^0.4.0-rc.1",
+    "react": "^18.2.0 || ^19.3.1",
+    "react-dom": "^18.2.0 || ^19.3.1"
+  },
+  "dependencies": {
+    "fflate": "^0.8.3",
+    "zod": "4.6.7"
+  },
+  "overrides": {
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.3.0",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-skill": "0.4.0-rc.1",
+    "@deepseek-ai/dsh-storage-domain": "0.4.0-rc.1",
+    "@types/node": "^22.10.0",
+    "@types/react": "~19.3.4",
+    "@types/react-dom": "~19.3.0",
+    "esbuild": "^0.25.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "^5.9.3"
+  }
+}
